@@ -1,0 +1,1 @@
+Las imágenes de la criatura, las manos y los cuadros son reemplazos generados; algunas texturas se regeneraron desde tools/gen_textures.py. Las imágenes originales no estaban en el código recibido. Three.js 0.128.0 se usa bajo licencia MIT.
