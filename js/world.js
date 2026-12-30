@@ -22,15 +22,15 @@
 /* Cadena de salas: cada una empieza donde termina la anterior.
    (el mapa reproduce el recorrido de las fotos, de túnel en túnel) */
 const CHAIN = [
-  { id:'A', w:4.6,  d:24, h:3.0, wall:'tile',   floor:'tile',    ceil:'cyan',  amb:'wet'    }, // OIP-2 túnel cian
-  { id:'B', w:12,   d:26, h:3.8, wall:'rest',   floor:'pink',    ceil:'panel', amb:'tile'   }, // OIP-4 restaurante
-  { id:'C', w:24,   d:16, h:4.4, wall:'mall',   floor:'marble',  ceil:'panel', amb:'tile'   }, // OIP-5 galería + globo
-  { id:'D', w:4,    d:10, h:3.0, wall:'ribbed', floor:'rose',    ceil:'pink',  amb:'carpet' }, // OIP-8 pasillo rosa
-  { id:'E', w:6,    d:12, h:3.2, wall:'beige',  floor:'beige',   ceil:'panel', amb:'carpet' }, // OIP-3 dcha máquina
-  { id:'F', w:16,   d:24, h:5.0, wall:'tile',   floor:'pool',    ceil:'cyan',  amb:'wet'    }, // OIP-3 izq piscina
-  { id:'G', w:16,   d:18, h:6.2, wall:'win',    floor:'pavers',  ceil:'sky',   amb:'tile'   }, // OIP-7 patio
-  { id:'H', w:7,    d:26, h:5.4, wall:'conc',   floor:'conc',    ceil:'dark',  amb:'tile'   }, // OIP-6 brutalista
-  { id:'I', w:16.5, d:38, h:9.5, wall:'hk',     floor:'asphalt', ceil:'night', amb:'tile'   }, // OIP.jpg callejón
+  { id:'A', w:7,    d:42, h:3.0, wall:'tile',   floor:'tile',    ceil:'cyan',  amb:'wet'    }, // OIP-2 túnel cian
+  { id:'B', w:20,   d:42, h:3.8, wall:'rest',   floor:'pink',    ceil:'panel', amb:'tile'   }, // OIP-4 restaurante
+  { id:'C', w:34,   d:28, h:4.4, wall:'mall',   floor:'marble',  ceil:'panel', amb:'tile'   }, // OIP-5 galería + globo
+  { id:'D', w:6,    d:22, h:3.0, wall:'ribbed', floor:'rose',    ceil:'pink',  amb:'carpet' }, // OIP-8 pasillo rosa
+  { id:'E', w:10,   d:22, h:3.2, wall:'beige',  floor:'beige',   ceil:'panel', amb:'carpet' }, // OIP-3 dcha máquina
+  { id:'F', w:26,   d:42, h:5.0, wall:'tile',   floor:'pool',    ceil:'cyan',  amb:'wet'    }, // OIP-3 izq piscina
+  { id:'G', w:24,   d:32, h:6.2, wall:'win',    floor:'pavers',  ceil:'sky',   amb:'tile'   }, // OIP-7 patio
+  { id:'H', w:11,   d:46, h:5.4, wall:'conc',   floor:'conc',    ceil:'dark',  amb:'tile'   }, // OIP-6 brutalista
+  { id:'I', w:24,   d:62, h:9.5, wall:'hk',     floor:'asphalt', ceil:'night', amb:'tile'   }, // OIP.jpg callejón
 ];
 
 const ROOMS = {};
@@ -56,6 +56,32 @@ const DOORS = [];
 const SPAWN = { x:0, yaw:0, z:-6 };
 
 /* ---------------------------------------------------------- */
+/*  NIVELES BACKROOMS (tras la cadena de fotos)                */
+/*  N1 laberinto amarillo enorme (120x108 m)                   */
+/*  N2 laberinto de hormigon oscuro (120x108 m)                */
+/*  N3 alcoba con la puerta verde de salida                    */
+/* ---------------------------------------------------------- */
+const CHAIN_DEPTH = CHAIN.reduce((acc,c)=>acc+c.d, 0);
+(function addSectorRooms(){
+  const zI = -CHAIN_DEPTH;
+  ROOMS.N1 = { x:-60, z:zI,     w:120, d:108, h:3.4, wall:'beige', floor:'beige', ceil:'panel', amb:'carpet', sector:1 };
+  ROOMS.N2 = { x:-60, z:zI-108, w:120, d:108, h:4.6, wall:'conc',  floor:'conc',  ceil:'dark',  amb:'tile',   sector:2 };
+  ROOMS.N3 = { x:-7,  z:zI-216, w:14,  d:18,  h:3.6, wall:'beige', floor:'beige', ceil:'panel', amb:'carpet', exit:true };
+  DOORS.push({ a:'I',  b:'N1', axis:'z', at:zI,     from:-1.7, to:1.7, h:2.7 });
+  DOORS.push({ a:'N1', b:'N2', axis:'z', at:zI-108, from:-1.7, to:1.7, h:2.7 });
+  DOORS.push({ a:'N2', b:'N3', axis:'z', at:zI-216, from:-1.7, to:1.7, h:2.7 });
+})();
+
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------------------------------------------------------- */
 /*  MATERIALES                                                 */
 /* ---------------------------------------------------------- */
 function World(scene, renderer){
@@ -71,6 +97,10 @@ function World(scene, renderer){
   this.entity = null;
   this.entityState = { busy:false, wall:null, room:null, ax:0, az:0, nx:0, nz:0, t0:0, phase:'idle' };
   this.entityCd = 6;
+  this.colliders = [];
+  this.shiftGates = [];
+  this.exitZone = null;
+  this._sectorMeta = {};
 }
 
 let S_playerX = 0, S_playerZ = 0;
@@ -84,7 +114,7 @@ World.prototype.tex = function(name){
   if(!img) return null;
   const t = new THREE.Texture(img);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
   t.needsUpdate = true;
   this.textures[name] = t;
   return t;
@@ -682,6 +712,7 @@ World.prototype.addRoomDetails = function(g, r, id){
 World.prototype.build = function(){
   for(const id in ROOMS) this.buildRoom(id, ROOMS[id]);
   for(const d of DOORS) this.buildDoorFrame(d);
+  if(typeof this.buildSectors === 'function') this.buildSectors();
   this.buildEntity();
   return this;
 };
@@ -820,7 +851,7 @@ World.prototype.buildRoom = function(id, r){
   this.box(g, 0.06, sk, r.d, r.x+r.w-0.18, sk/2, cz, skirt);
 
   /* luz base de cada sala: punto de luz real + tiras luminosas */
-  const amb = { A:0xcffcf2, B:0xfff0dc, C:0xfff6ea, D:0xffddd2, E:0xfdf3cf, F:0xd6fff0, G:0xdfe8ea, H:0xe6d8b8, I:0xcfd8d4 }[id];
+  const amb = ({ A:0xcffcf2, B:0xfff0dc, C:0xfff6ea, D:0xffddd2, E:0xfdf3cf, F:0xd6fff0, G:0xdfe8ea, H:0xe6d8b8, I:0xcfd8d4, N1:0xffe9b0, N2:0xc8d2d6, N3:0xd8ffe2 })[id] || 0xe8e2cc;
   const pl = new THREE.PointLight(amb, 1.05, Math.max(r.w, r.d)*1.35, 1.6);
   pl.position.set(cx, r.h-0.7, cz);
   g.add(pl);
@@ -1425,6 +1456,265 @@ World.prototype.decorI = function(g, r){
   }
 };
 
+
+/* ============================================================ */
+/*  SECTORES BACKROOMS: laberintos enormes con colision real     */
+/* ============================================================ */
+World.prototype.addCollider = function(x0,z0,x1,z1){
+  const pad = 0.04;
+  this.colliders.push({ x0:Math.min(x0,x1)-pad, z0:Math.min(z0,z1)-pad,
+                        x1:Math.max(x0,x1)+pad, z1:Math.max(z0,z1)+pad });
+};
+
+World.prototype.buildSector = function(id, seed){
+  const r = ROOMS[id]; if(!r) return;
+  const rnd = mulberry32(seed);
+  const cell = 6, cols = Math.round(r.w/cell), rows = Math.round(r.d/cell);
+  const x0 = r.x, zT = r.z, h = r.h;
+  const style = (id === 'N2')
+    ? { wall:'wall_conc',  wallTint:0x8f979c, pilTint:0x767d80, emit:0xdfe9ea, lightI:0.45, gates:[[14,11]] }
+    : { wall:'wall_beige', wallTint:0xd9c98f, pilTint:0xbfae7d, emit:0xfff2cf, lightI:0.65, gates:[[4,6],[16,14]] };
+  this._sectorMeta[id] = { cell, cols, rows, x0, zT };
+
+  /* laberinto perfecto: siempre hay camino de la entrada a la salida */
+  const idx = (c,row)=>row*cols+c;
+  const seen = new Uint8Array(cols*rows);
+  const openE = new Array(cols*rows).fill(false);
+  const openS = new Array(cols*rows).fill(false);
+  const startC = cols>>1;
+  const stack = [[startC,0]]; seen[idx(startC,0)] = 1;
+  while(stack.length){
+    const top = stack[stack.length-1]; const c = top[0], row = top[1];
+    const nb = [];
+    if(c>0 && !seen[idx(c-1,row)]) nb.push([c-1,row,'W']);
+    if(c<cols-1 && !seen[idx(c+1,row)]) nb.push([c+1,row,'E']);
+    if(row>0 && !seen[idx(c,row-1)]) nb.push([c,row-1,'N']);
+    if(row<rows-1 && !seen[idx(c,row+1)]) nb.push([c,row+1,'S']);
+    if(!nb.length){ stack.pop(); continue; }
+    const nx = nb[Math.floor(rnd()*nb.length)];
+    const nc = nx[0], nr = nx[1], dir = nx[2];
+    if(dir==='E') openE[idx(c,row)] = true;
+    if(dir==='W') openE[idx(nc,nr)] = true;
+    if(dir==='S') openS[idx(c,row)] = true;
+    if(dir==='N') openS[idx(nc,nr)] = true;
+    seen[idx(nc,nr)] = 1; stack.push([nc,nr]);
+  }
+
+  const g = new THREE.Group();
+  this.scene.add(g);
+  const wallMat = this.mat(style.wall, {rx:1, ry:1, color:style.wallTint, env:0.22});
+  const pilMat  = this.mat(style.wall, {rx:1, ry:1, color:style.pilTint,  env:0.15});
+  this.beginBatch(g);
+  const T = 0.35;
+  const uvW = (len)=>[Math.max(0.2, len/3), Math.max(0.2, h/3)];
+
+  /* paredes del laberinto (las del perimetro las pone buildRoom) */
+  for(let row=0; row<rows; row++){
+    for(let c=0; c<cols; c++){
+      if(c < cols-1 && !openE[idx(c,row)]){
+        const wx = x0+(c+1)*cell, wzc = zT-(row+0.5)*cell;
+        this.box(g, T, h, cell+T, wx, h/2, wzc, wallMat, 0, uvW(cell));
+        this.addCollider(wx-T/2, wzc-cell/2-T/2, wx+T/2, wzc+cell/2+T/2);
+      }
+      if(row < rows-1 && !openS[idx(c,row)]){
+        const wz = zT-(row+1)*cell, wxc = x0+(c+0.5)*cell;
+        this.box(g, cell+T, h, T, wxc, h/2, wz, wallMat, 0, uvW(cell));
+        this.addCollider(wxc-cell/2-T/2, wz-T/2, wxc+cell/2+T/2, wz+T/2);
+      }
+    }
+  }
+
+  /* pilares en intersecciones */
+  for(let i=1; i<cols; i++){
+    for(let j=1; j<rows; j++){
+      if(rnd() < 0.30){
+        const px = x0+i*cell, pz = zT-j*cell;
+        this.box(g, 0.85, h, 0.85, px, h/2, pz, pilMat, 0, [0.3,0.3]);
+        this.addCollider(px-0.45, pz-0.45, px+0.45, pz+0.45);
+      }
+    }
+  }
+
+  /* fluorescentes de techo: casi todas encendidas, algunas muertas */
+  const emitMat = new THREE.MeshBasicMaterial({ color: style.emit });
+  const fixMat  = new THREE.MeshStandardMaterial({ color:0x55534c, roughness:0.5, metalness:0.6 });
+  const deadMat = new THREE.MeshStandardMaterial({ color:0x2e2c28, roughness:0.7 });
+  for(let row=0; row<rows; row++){
+    for(let c=0; c<cols; c++){
+      const cx = x0+(c+0.5)*cell, cz = zT-(row+0.5)*cell;
+      const roll = rnd();
+      const alongX = rnd() < 0.5;
+      const fw = alongX ? 1.9 : 0.34, fd = alongX ? 0.34 : 1.9;
+      const gw = alongX ? 1.75 : 0.2, gd = alongX ? 0.2 : 1.75;
+      if(roll < 0.14){
+        this.box(g, fw, 0.08, fd, cx, h-0.09, cz, deadMat);
+      } else if(roll < 0.88){
+        this.box(g, fw, 0.08, fd, cx, h-0.09, cz, fixMat);
+        this.box(g, gw, 0.04, gd, cx, h-0.145, cz, emitMat);
+      }
+    }
+  }
+
+  /* trastos abandonados: sillas, cajas, armarios, cables */
+  const entryC = cols>>1;
+  const isGateCell = (c,row)=>style.gates.some(gc=>gc[0]===c && gc[1]===row);
+  function randCell(){
+    let c=0, row=0;
+    for(let t=0; t<14; t++){
+      c = Math.floor(rnd()*cols); row = Math.floor(rnd()*rows);
+      if(row===0 && (c===entryC || c===entryC-1)) continue;
+      if(row===rows-1 && (c===entryC || c===entryC-1)) continue;
+      if(isGateCell(c,row)) continue;
+      break;
+    }
+    return [c,row];
+  }
+  function cellCenter(c,row){
+    return [x0+(c+0.5)*cell+(rnd()-0.5)*2.2, zT-(row+0.5)*cell+(rnd()-0.5)*2.2];
+  }
+
+  const chairMat = new THREE.MeshStandardMaterial({ color:0x4a4a52, roughness:0.6, metalness:0.3 });
+  for(let i=0; i<26; i++){
+    const cc = randCell(); const pt = cellCenter(cc[0],cc[1]);
+    const cx = pt[0], cz = pt[1]; const a = rnd()*Math.PI*2;
+    this.box(g, 0.48, 0.06, 0.46, cx, 0.44, cz, chairMat, a);
+    this.box(g, 0.07, 0.42, 0.07, cx, 0.21, cz, chairMat, a);
+    const bx = cx + Math.sin(a)*0.24, bz = cz + Math.cos(a)*0.24;
+    this.box(g, 0.48, 0.52, 0.05, bx, 0.72, bz, chairMat, a);
+  }
+
+  const cardMat = new THREE.MeshStandardMaterial({ color:0x9a7d55, roughness:0.9 });
+  for(let i=0; i<18; i++){
+    const cc = randCell(); const pt = cellCenter(cc[0],cc[1]);
+    const cx = pt[0], cz = pt[1]; const a = rnd()*Math.PI*2;
+    this.box(g, 0.62, 0.62, 0.62, cx, 0.31, cz, cardMat, a);
+    if(rnd() < 0.5) this.box(g, 0.48, 0.48, 0.48, cx+0.05, 0.86, cz, cardMat, a+0.4);
+    this.addCollider(cx-0.42, cz-0.42, cx+0.42, cz+0.42);
+  }
+
+  const cabMat = new THREE.MeshStandardMaterial({ color:0x6a6f72, roughness:0.45, metalness:0.7, envMapIntensity:0.6 });
+  for(let i=0; i<11; i++){
+    const cc = randCell(); const pt = cellCenter(cc[0],cc[1]);
+    const cx = pt[0], cz = pt[1];
+    if(rnd() < 0.5){
+      this.box(g, 0.55, 1.9, 2.3, cx, 0.95, cz, cabMat);
+      this.addCollider(cx-0.32, cz-1.18, cx+0.32, cz+1.18);
+    } else {
+      this.box(g, 2.3, 1.9, 0.55, cx, 0.95, cz, cabMat);
+      this.addCollider(cx-1.18, cz-0.32, cx+1.18, cz+0.32);
+    }
+  }
+
+  const cableMat = new THREE.MeshStandardMaterial({ color:0x1e1c1a, roughness:0.8 });
+  const cableAnchos = [0, Math.PI/4, Math.PI/2, 3*Math.PI/4];
+  for(let i=0; i<36; i++){
+    const cc = randCell();
+    const cx = x0+(cc[0]+0.5)*cell+(rnd()-0.5)*3;
+    const cz = zT-(cc[1]+0.5)*cell+(rnd()-0.5)*3;
+    this.box(g, 2+rnd()*3, 0.025, 0.09, cx, 0.02, cz, cableMat, cableAnchos[Math.floor(rnd()*4)]);
+  }
+
+  this.commitBatch(g);
+
+  /* polvo flotando en la luz */
+  const N = 500;
+  const pos = new Float32Array(N*3);
+  for(let i=0; i<N; i++){
+    pos[i*3]   = x0 + rnd()*r.w;
+    pos[i*3+1] = 0.3 + rnd()*(h-0.6);
+    pos[i*3+2] = zT - rnd()*r.d;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+    color: style.emit, size: 0.035, transparent: true, opacity: 0.32, depthWrite: false
+  }));
+  g.add(dust);
+
+  /* dos focos reales por sector (el resto es luz emisiva + ambiente) */
+  for(const fz of [0.5]){
+    const L = new THREE.PointLight(style.emit, style.lightI, 58, 1.35);
+    L.position.set(r.x + r.w/2, h-0.45, zT - r.d*fz);
+    g.add(L);
+    this.lights.push({ room:id, color:style.emit, light:L, base:style.lightI,
+                       strip:emitMat, ambHex:new THREE.Color(style.emit) });
+  }
+};
+
+/* baldosas "noclip": al pisar una, el parpadeo te deja en el otro nivel */
+World.prototype.buildShiftGates = function(){
+  const pairs = [
+    { from:'N1', to:'N2', c:4,  row:6  },
+    { from:'N2', to:'N1', c:14, row:11 },
+    { from:'N1', to:'N2', c:16, row:14 },
+  ];
+  const g = new THREE.Group();
+  this.scene.add(g);
+  for(const pr of pairs){
+    const src = ROOMS[pr.from], dst = ROOMS[pr.to];
+    if(!src || !dst) continue;
+    const meta = this._sectorMeta[pr.from] || { cell:6 };
+    const cell = meta.cell || 6;
+    const x = src.x + (pr.c+0.5)*cell;
+    const z = src.z - (pr.row+0.5)*cell;
+    let dx = (dst.x + (pr.c+0.5)*cell) - x;
+    let dz = (dst.z - (pr.row+0.5)*cell) - z;
+    /* el destino debe ser suelo firme, no una pared */
+    const offs = [[0,0],[2,0],[-2,0],[0,2],[0,-2],[2,2],[-2,-2]];
+    for(const o of offs){
+      if(this.canStand(x+dx+o[0], z+dz+o[1])){ dx += o[0]; dz += o[1]; break; }
+    }
+    this.shiftGates.push({ x, z, dx, dz, from:pr.from, to:pr.to });
+    const tileMat = new THREE.MeshStandardMaterial({
+      color: pr.from==='N2' ? 0x24282a : 0x3a3320, roughness:0.85, metalness:0.05 });
+    const innerMat = new THREE.MeshStandardMaterial({
+      color: pr.from==='N2' ? 0x3c4245 : 0x6b5f38, roughness:0.7, metalness:0.05 });
+    this.box(g, 1.7, 0.014, 1.7, x, 0.008, z, tileMat);
+    this.box(g, 1.25, 0.018, 1.25, x, 0.01, z, innerMat);
+  }
+};
+
+/* alcoba de salida: puerta verde brillante al fondo de N3 */
+World.prototype.buildExitAlcove = function(){
+  const r = ROOMS.N3; if(!r) return;
+  const g = new THREE.Group();
+  this.scene.add(g);
+  const southZ = r.z - r.d;
+  const doorMat = new THREE.MeshBasicMaterial({ color: 0x39e86a });
+  const frameMat = new THREE.MeshStandardMaterial({ color:0x1c2420, roughness:0.5, metalness:0.4 });
+  this.box(g, 2.3, 3.0, 0.1, 0, 1.5, southZ+0.24, frameMat);
+  this.box(g, 1.9, 2.7, 0.08, 0, 1.35, southZ+0.28, doorMat);
+  this.addExitSign(g, 0, 3.25, southZ+0.42, Math.PI);
+  const L = new THREE.PointLight(0x46ff7a, 1.15, 11, 1.5);
+  L.position.set(0, 2.2, southZ+1.4);
+  g.add(L);
+  this.lights.push({ room:'N3', color:0x46ff7a, light:L, base:1.15,
+                     strip:doorMat, ambHex:new THREE.Color(0x39e86a) });
+  this.exitZone = { x:0, z:southZ+2.1, r:2.1 };
+};
+
+World.prototype.buildSectors = function(){
+  if(!ROOMS.N1) return;
+  this.buildSector('N1', 1337);
+  this.buildSector('N2', 4242);
+  this.buildShiftGates();
+  this.buildExitAlcove();
+};
+
+/* punto firme al azar dentro de un sector (centro de celda sin pared) */
+World.prototype.sectorPoint = function(id){
+  const r = ROOMS[id]; if(!r) return null;
+  const meta = this._sectorMeta[id] || { cell:6, cols:Math.round(r.w/6), rows:Math.round(r.d/6) };
+  for(let t=0; t<90; t++){
+    const c = Math.floor(Math.random()*meta.cols);
+    const row = Math.floor(Math.random()*meta.rows);
+    const x = r.x + (c+0.5)*meta.cell;
+    const z = r.z - (row+0.5)*meta.cell;
+    if(this.canStand(x,z)) return { x, z, yaw: Math.random()*Math.PI*2 };
+  }
+  return { x:r.x + r.w/2, z:r.z - r.d/2, yaw:0 };
+};
+
 /* ============================================================ */
 /*  LA ENTIDAD QUE SALE DE LA PARED                             */
 /* ============================================================ */
@@ -1512,8 +1802,8 @@ World.prototype.entityTry = function(px, pz, viewYaw){
 
   // busca un punto enfrente, en línea recta, a 7–16 m, que sea "habitación"
   let best = null;
-  for(const dist of [9, 11.5, 14, 7.5, 16.5]){
-    for(const off of [0, 0.6, -0.6, 1.1, -1.1]){
+  for(const dist of [10, 13, 16, 19, 8, 22]){
+    for(const off of [0, 0.8, -0.8, 1.6, -1.6]){
       const rightX = Math.cos(viewYaw || 0), rightZ = -Math.sin(viewYaw || 0);
       const tx = px + fx*dist + rightX*off;
       const tz = pz + fz*dist + rightZ*off;
@@ -1522,6 +1812,7 @@ World.prototype.entityTry = function(px, pz, viewYaw){
       const r = ROOMS[roomId];
       // debe caber con margen
       if(tx < r.x+0.9 || tx > r.x+r.w-0.9 || tz > r.z-0.9 || tz < r.z-r.d+0.9) continue;
+      if(!this.canStand(tx,tz)) continue;
       // no debe haber una pared entre medias: comprobación por muestreo
       let blocked = false;
       for(let t=0.15; t<1; t+=0.07){
@@ -1543,7 +1834,7 @@ World.prototype.entityTry = function(px, pz, viewYaw){
   e.px0 = px; e.pz0 = pz;
   e.room = best.room;
   e.dist0 = best.dist;
-  e.stareT = 3.0 + Math.random()*1.2;        // 3.0–4.2 s de mirada fija
+  e.stareT = 1.8 + Math.random()*1.0; e.chaseSpeed = 2.55; e.losT = 0; e.stuckT = 0; e.lastT = performance.now();
   e.lungeT = 0.68 + Math.random()*0.18;      // 0.68–0.86 s de carrera
   e.startYaw = Math.atan2(-(px-best.x), -(pz-best.z));
 
@@ -1553,6 +1844,7 @@ World.prototype.entityTry = function(px, pz, viewYaw){
   ent.position.set(best.x, 1.05, best.z);    // pies en el suelo (centro a 1,05 m)
   ent.rotation.set(0, e.startYaw, 0);
   ent.scale.setScalar(1);
+  ent.rotation.x = 0;
 
   this.entityDim = 1;
   if(this.entityLight){
@@ -1620,29 +1912,53 @@ World.prototype.entityUpdate = function(){
       this.entityEmit('lunge', { dist: Math.hypot(ent.position.x-px, ent.position.z-pz) });
     }
   } else if(e.phase === 'lunge'){
-    // se lanza hacia ti a una velocidad imposible
-    const k = Math.min(1, t/e.lungeT);
-    const ease = k*k*k;   // acelera brutalmente
-    // destino: 0.55 m delante de la cámara
-    const dxp = px - (e.lungeFrom.x), dzp = pz - (e.lungeFrom.z);
-    const lenp = Math.hypot(dxp,dzp) || 1;
-    const tx = px - (dxp/lenp)*0.55, tz = pz - (dzp/lenp)*0.55;
-    const x = e.lungeFrom.x + (tx - e.lungeFrom.x)*ease;
-    const z = e.lungeFrom.z + (tz - e.lungeFrom.z)*ease;
-    ent.position.set(x, 1.05 + Math.sin(k*Math.PI)*0.28, z);
-    ent.rotation.y = Math.atan2(-(px - x), -(pz - z));
-    // se inclina hacia delante mientras corre + crece en pantalla (efecto focal)
-    ent.rotation.x = -0.12*ease;
-    ent.scale.setScalar(1 + ease*0.45);
-    ent.material.opacity = 1;
-    // la sala se queda casi a oscuras menos ella
-    this.entityDim = 0.16;
-    if(this.entityLight) this.entityLight.intensity = 6;
-    if(k >= 1){
-      e.phase = 'blackout';
-      e.t0 = performance.now();
-      this.entityEmit('blackout', {});
+    // CAZA: te persigue por el mapa. Correr (3,9) le gana por poco en recta;
+    // lo que te salva es romper su linea de vision unos segundos.
+    const now = performance.now();
+    const dtc = Math.min(0.05, Math.max(0.001, (now-(e.lastT||now))/1000));
+    e.lastT = now;
+    e.chaseSpeed = Math.min(3.82, (e.chaseSpeed||2.55) + dtc*0.22);
+    const dx = px-ent.position.x, dz = pz-ent.position.z;
+    const dist = Math.hypot(dx,dz) || 0.001;
+    let los = true;
+    const steps = Math.max(2, Math.floor(dist/1.2));
+    for(let i=1;i<steps;i++){
+      const tt = i/steps;
+      if(!this.canStand(ent.position.x+dx*tt, ent.position.z+dz*tt)){ los = false; break; }
     }
+    if(los) e.losT = 0; else e.losT = (e.losT||0) + dtc;
+    const vx = dx/dist*e.chaseSpeed*dtc, vz = dz/dist*e.chaseSpeed*dtc;
+    const ox = ent.position.x, oz = ent.position.z;
+    if(this.canStand(ox+vx, oz)) ent.position.x = ox+vx;
+    if(this.canStand(ent.position.x, oz+vz)) ent.position.z = oz+vz;
+    const moved = Math.hypot(ent.position.x-ox, ent.position.z-oz);
+    if(moved < e.chaseSpeed*dtc*0.25) e.stuckT = (e.stuckT||0)+dtc; else e.stuckT = 0;
+    ent.position.y = 1.05 + Math.abs(Math.sin(now*0.009))*0.09;
+    ent.rotation.y = Math.atan2(-(px-ent.position.x), -(pz-ent.position.z));
+    ent.rotation.x = 0.05*Math.sin(now*0.011);
+    ent.material.opacity = Math.min(1, ent.material.opacity + dtc*2.2);
+    ent.scale.setScalar(1 + Math.sin(now*0.006)*0.03);
+    if(this.entityLight){
+      this.entityLight.position.set(ent.position.x, 2.1, ent.position.z);
+      this.entityLight.intensity = 3.2;
+    }
+    this.entityDim = los ? Math.max(0.22, Math.min(0.75, dist/20)) : 0.5;
+    const dist2 = Math.hypot(px-ent.position.x, pz-ent.position.z);
+    if(dist2 < 1.15){
+      e.phase = 'blackout'; e.t0 = performance.now();
+      this.entityEmit('blackout', {});
+    } else if(e.losT > 3.2 && dist2 > 13){
+      e.phase = 'vanish'; e.t0 = performance.now(); e.nextCd = 14 + Math.random()*14;
+      this.entityEmit('lost', {});
+    } else if(e.stuckT > 1.1){
+      e.stuckT = 0;
+      if(this.entityReposition(px, pz)) e.losT = 0;
+    }
+  } else if(e.phase === 'vanish'){
+    ent.material.opacity = Math.max(0, ent.material.opacity - 0.03);
+    if(this.entityLight) this.entityLight.intensity *= 0.85;
+    this.entityDim += (1-this.entityDim)*0.06;
+    if((performance.now()-e.t0) > 650 || ent.material.opacity <= 0.02) this.entityDone();
   } else if(e.phase === 'blackout'){
     // pantalla negra, ella desaparece y tú reapareces en otro sitio
     ent.visible = false;
@@ -1661,6 +1977,26 @@ World.prototype.entityUpdate = function(){
   }
 };
 
+World.prototype.entityReposition = function(px, pz){
+  const ent = this.entity;
+  const angs = [0, 0.8, 1.6, 2.4, 3.1, 3.9, 4.7, 5.5];
+  for(const a of angs){
+    for(const d of [8, 11, 14]){
+      const tx = px + Math.sin(a)*d, tz = pz + Math.cos(a)*d;
+      if(!this.roomAt(tx,tz) || !this.canStand(tx,tz)) continue;
+      let blocked = false;
+      for(let t=0.15; t<1; t+=0.12){
+        if(!this.canStand(px+(tx-px)*t, pz+(tz-pz)*t)){ blocked = true; break; }
+      }
+      if(blocked) continue;
+      ent.position.set(tx, 1.05, tz);
+      ent.material.opacity = 0;
+      return true;
+    }
+  }
+  return false;
+};
+
 World.prototype.entityRetreat = function(){ /* ya no se usa */ };
 
 World.prototype.entityDone = function(){
@@ -1675,7 +2011,7 @@ World.prototype.entityDone = function(){
   this.entityDim = 1;
   e.busy = false;
   e.phase = 'idle';
-  this.entityCd = 28 + Math.random()*26;
+  this.entityCd = (e.nextCd != null ? e.nextCd : 28 + Math.random()*26); e.nextCd = null;
 };
 
 World.prototype.entityCool = function(dt, px, pz){
@@ -1704,6 +2040,11 @@ World.prototype.free = function(x, z){
 /* movimiento con colisión: paredes sólidas salvo en huecos de puerta */
 World.prototype.canStand = function(x, z){
   const rad = 0.34;
+  if(this.colliders){
+    for(const c of this.colliders){
+      if(x > c.x0-rad*0.55 && x < c.x1+rad*0.55 && z > c.z0-rad*0.55 && z < c.z1+rad*0.55) return false;
+    }
+  }
   for(const k in this.rooms){
     const r = ROOMS[k];
     // dentro de la sala (margen)

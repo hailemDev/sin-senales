@@ -23,6 +23,7 @@ const ui = {
   pause: document.getElementById('pauseScreen'),
   fade: document.getElementById('fade'),
   nudge: document.getElementById('nudge'),
+  objective: document.getElementById('objective'),
   glitch: document.getElementById('glitch'),
   dread: document.getElementById('dread'),
   vignette: document.getElementById('vignette'),
@@ -127,10 +128,10 @@ function initThree(){
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x020302);
-  fog = new THREE.FogExp2(0x0a100e, 0.0135);
+  fog = new THREE.FogExp2(0x0a100e, 0.0105);
   scene.fog = fog;
 
-  camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.05, 120);
+  camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.05, 320);
   camera.rotation.order = 'YXZ';
   scene.add(camera);
 
@@ -499,6 +500,7 @@ function maybeEntity(dt){
       entEvt.said.stare = true;
       const info = world.entityInfo(S.px, S.pz, S.yaw);
       if(audio) audio.entityStare(info.pan, info.dist);
+      setObjective('¡CORRE! Rompe su línea de visión', true);
     }
     if(st.phase === 'lunge' && !entEvt.said.lunge){
       entEvt.said.lunge = true;
@@ -516,17 +518,29 @@ function maybeEntity(dt){
         entEvt.said.wake = true;
         window.__ui_hooks.wake();
         // reapareces en otro sitio
-        const rooms = Object.keys(window.WORLD_ROOMS || {});
-        const pick = rooms[Math.floor(Math.random()*rooms.length)];
-        const r = (window.WORLD_ROOMS||{})[pick];
-        if(r){
-          S.px = r.x + r.w*0.5;
-          S.pz = r.z - r.d*0.5;
-          S.yaw = Math.random()*Math.PI*2;
+        let dest = null;
+        if(Math.random() < 0.6 && world.sectorPoint){
+          dest = world.sectorPoint(Math.random() < 0.5 ? 'N1' : 'N2');
+        }
+        if(!dest){
+          const rooms = Object.keys(window.WORLD_ROOMS || {});
+          const pick = rooms[Math.floor(Math.random()*rooms.length)];
+          const r = (window.WORLD_ROOMS||{})[pick];
+          if(r) dest = { x: r.x + r.w*0.5, z: r.z - r.d*0.5, yaw: Math.random()*Math.PI*2 };
+        }
+        if(dest){
+          S.px = dest.x; S.pz = dest.z;
+          S.yaw = dest.yaw || 0;
           S.pitch = 0;
           if(audio) audio.distantThud();
         }
+        setObjective('Te despertaste en otro lugar. Busca la salida verde.', false);
       }
+    }
+    if(st.phase === 'vanish' && !entEvt.said.vanish){
+      entEvt.said.vanish = true;
+      if(audio) audio.distantThud();
+      setObjective('La perdiste… busca la salida verde', false);
     }
     entEvt.phase = st.phase;
   }
@@ -554,7 +568,7 @@ function updateFear(dt){
     const seen = Math.max(0, 1 - ang/1.6);
     fearTarget = Math.min(0.9, 0.28 + prox*0.9*(0.4+seen*0.6));
   } else if(st.busy && st.phase === 'lunge'){
-    fearTarget = 1;
+    fearTarget = Math.min(1, 0.45 + Math.max(0, 1 - d/16)*0.65);
   } else if(st.busy && st.phase === 'blackout'){
     fearTarget = 1;
   }
@@ -566,7 +580,7 @@ function updateFear(dt){
     let ambT = AMB0;
     if(st.busy){
       if(st.phase === 'stare')   ambT = AMB0 * Math.max(0.10, (world.entityDim != null ? world.entityDim : 1));
-      if(st.phase === 'lunge')   ambT = 0.04;
+      if(st.phase === 'lunge')   ambT = 0.16 * Math.max(0.30, (world.entityDim != null ? world.entityDim : 0.6));
       if(st.phase === 'blackout')ambT = 0.0;
     }
     ambient.intensity += (ambT - ambient.intensity)*Math.min(1, dt*6);
@@ -589,6 +603,53 @@ function updateFear(dt){
     const bt = 0.52 + fear * 0.55;
     bloomPass.strength += (bt - bloomPass.strength) * Math.min(1, dt * 2.0);
     bloomPass.threshold = 0.88 - fear * 0.16;
+  }
+}
+
+/* ---------------- noclip silencioso + salida verde ---------------- */
+let shiftCd = 0;
+function dipScreen(peak){
+  const b = ensureBlack();
+  b.style.transition = 'opacity .05s linear';
+  b.style.opacity = String(peak == null ? 0.5 : peak);
+  setTimeout(()=>{ b.style.transition = 'opacity .6s ease'; b.style.opacity = '0'; }, 110);
+}
+function setObjective(txt, hot){
+  const el = ui.objective; if(!el) return;
+  el.textContent = txt || '';
+  el.classList.toggle('hot', !!hot);
+  el.classList.toggle('show', !!txt);
+}
+function silentShift(dx, dz, msg){
+  dipScreen(0.55);
+  S.px += dx; S.pz += dz;
+  shiftCd = 6;
+  if(audio){ audio.creak(); audio.setDread(Math.min(1, (audio.dread||0.3)+0.15)); }
+  if(msg) setObjective(msg, false);
+}
+function checkNoclips(){
+  if(shiftCd > 0) return;
+  const gates = world.shiftGates || [];
+  for(const gt of gates){
+    const dx = S.px-gt.x, dz = S.pz-gt.z;
+    if(dx*dx + dz*dz < 1.1){ silentShift(gt.dx, gt.dz, 'El pasillo ya no es el mismo…'); return; }
+  }
+  const ez = world.exitZone;
+  if(ez){
+    const dx = S.px-ez.x, dz = S.pz-ez.z;
+    if(dx*dx + dz*dz < ez.r*ez.r){
+      S.level = (S.level||1) + 1;
+      const dest = world.sectorPoint ? world.sectorPoint('N1') : null;
+      dipScreen(0.85);
+      if(dest){ S.px = dest.x; S.pz = dest.z; S.yaw = dest.yaw || 0; }
+      S.pitch = 0;
+      if(world.entityState && world.entityState.busy) world.entityDone();
+      world.entityCd = 24 + Math.random()*10;
+      entEvt.phase = 'idle'; entEvt.said = {};
+      shiftCd = 7;
+      if(audio){ audio.distantThud(); audio.setDread(0.45); }
+      setObjective('Nivel ' + S.level + ' · La salida solo baja más. Busca la siguiente puerta verde.', false);
+    }
   }
 }
 
@@ -661,12 +722,14 @@ function updatePlaying(dt){
 
   /* angustia según profundidad del mapa */
   if(audio && S.time > 2){
-    const depth = Math.min(1, Math.abs(S.pz)/170);
+    const depth = Math.min(1, Math.abs(S.pz)/540);
     audio.setDread(THREE.MathUtils.lerp(audio.dread, 0.12 + depth*0.55, dt*0.3));
   }
 
   /* LA ENTIDAD */
   maybeEntity(dt);
+  if(shiftCd > 0) shiftCd -= dt;
+  checkNoclips();
 
   /* sonidos de ambiente esporádicos */
   if(audio && Math.random() < dt*0.07*(0.4+(audio.dread||0))){
@@ -717,6 +780,8 @@ function startGame(){
   S.bobPhase = 0; S.speedSm = 0; S.distance = 0; S.strafe = 0; S.time = 0;
   lastStepCount = 0; S.hintShown = false;
   world.entityCd = 7;
+  S.level = 1; shiftCd = 0; entEvt.phase = 'idle'; entEvt.said = {};
+  setObjective('Busca la puerta verde. Si ves a la criatura, corre y rompe su vista.', false);
 
   S.mode = 'playing';
   app.classList.add('playing');
@@ -774,6 +839,11 @@ preloadAll().then(()=>{
   S.px = window.WORLD_SPAWN.x;
   S.pz = window.WORLD_SPAWN.z + 6;
   S.yaw = window.WORLD_SPAWN.yaw;
+  const gotoRoom = qp0.get('goto');
+  if(gotoRoom && window.WORLD_ROOMS && window.WORLD_ROOMS[gotoRoom]){
+    const gp = world.sectorPoint ? world.sectorPoint(gotoRoom) : null;
+    if(gp){ S.px = gp.x; S.pz = gp.z; S.yaw = gp.yaw || 0; }
+  }
   ui.fade.style.opacity = '0';
   bEnter.style.opacity = ''; bEnter.style.pointerEvents = '';
   requestAnimationFrame(frame);
@@ -787,5 +857,9 @@ window.SIN_SENALES = {
   world: ()=>world,
   start: startGame,
   teleport: (room, ox, oz)=>{ const p = world.teleportRoom(room, ox, oz); S.px=p.x; S.pz=p.z; return p; },
+  gates: ()=>world.shiftGates,
+  exit: ()=>world.exitZone,
+  level: ()=>S.level||1,
+  objective: (t)=>setObjective(t||''),
 };
 })();

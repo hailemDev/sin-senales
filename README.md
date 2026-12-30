@@ -5,8 +5,11 @@
 
 Juego de exploración liminal en 3D con las 8 fotografías como referencia del mapa.
 
-**Versión 5** — pase de detalle fino: el mapa entero reconstruido con pequeños detalles reales
-(rodapiés, cornisas, puertas completas, señalética, luminarias, saneamiento).
+**Versión 6** — mapas ampliados y dos niveles backrooms enormes con laberinto real,
+colisiones, polvo en la luz y trastos abandonados. La criatura ahora te caza:
+correr le gana por poco en recta, pero lo que te salva es romper su línea de visión.
+Pisa una baldosa rara y el lugar cambia sin que te des cuenta; la puerta verde
+baja un nivel… y nunca sales.
 
 ## Cómo jugar
 Abre `index.html` (o la preview en vivo) → pulsa **ENTRAR**.
@@ -58,8 +61,8 @@ lejos, dentro de tu línea de visión. No se mueve. No hay música. Solo está a
 - **Acecho (3–4 s):** se queda quieta, con la cabeza siguiéndote. Las fluorescentes
   empiezan a morir una a una hasta que casi no ves nada, el zumbido sube, suena un
   drone grave, su respiración húmeda y un latido cada vez más rápido.
-- **Salto (0,68–0,86 s):** se lanza a por ti a una velocidad imposible, creciendo en
-  pantalla hasta pararse a medio metro de la cámara. Un golpe de cuerdas y un sub-bajo.
+- **Caza:** tras acecharte unos segundos, corre hacia ti por el mapa. Si te toca,
+  todo se apaga y despiertas en otro lugar. Si rompes su vista unos segundos, la pierdes.
 - **Apagón:** la pantalla se va a negro del todo durante ~1,2 s. Silencio.
 - **Despertar:** te despiertas en otra sala del complejo. La criatura ya no está.
 
@@ -67,6 +70,20 @@ Nunca aparece de golpe: primero está *lejos*, quieta y mirándote, y solo enton
 ataca. El miedo se acumula mientras tanto — las luces bajan, la cámara tiembla, las
 manos de la UI tiemblan, entra un filtro rojo-negro, sube el grano y el corazón se
 acelera. Después de un susto hay un margen de 28–54 s antes de que pueda volver.
+
+## Niveles enormes (versión 6)
+
+Tras el callejón (I) se abren dos niveles backrooms de 120×108 m cada uno, con
+laberinto generado por semilla, paredes con colisión, pilares, fluorescentes
+(apagadas algunas), sillas, cajas, armarios, cables y polvo flotando:
+
+- **N1** — laberinto amarillo clásico, techo bajo.
+- **N2** — laberinto de hormigón oscuro, techo alto.
+- **N3** — alcoba final con la puerta verde brillante.
+
+Jugabilidad: la criatura te persigue por todo el mapa; las baldosas “noclip”
+cambian tu nivel con un parpadeo casi imperceptible al pisarlas, y la puerta
+verde de N3 baja un nivel (Nivel 2, 3…) con la criatura a tus espaldas.
 
 ## Renderizado (motor PBR)
 Todo el complejo usa **materiales PBR reales**, no texturas planas:

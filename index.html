@@ -113,6 +113,16 @@
   #pauseScreen{background:rgba(0,0,0,.94);}
   .btnline{margin-top:48px;}
 
+  /* objetivo en pantalla */
+  #objective{
+    position:absolute;top:30px;left:50%;transform:translateX(-50%);width:min(92vw,720px);
+    text-align:center;font-size:11px;letter-spacing:.34em;text-indent:.34em;text-transform:uppercase;
+    color:rgba(216,228,216,.72);opacity:0;transition:opacity .8s ease;z-index:18;pointer-events:none;
+    text-shadow:0 1px 10px rgba(0,0,0,.9);line-height:1.9;
+  }
+  #objective.show{opacity:1;}
+  #objective.hot{color:#ff7a6a;font-size:13px;opacity:1;}
+
   /* subtle "muévete" first-time nudge */
   #nudge{
     position:absolute;left:50%;bottom:9%;transform:translateX(-50%);
@@ -170,6 +180,7 @@
   <div id="rec">● REC</div>
 
   <div id="nudge">muévete</div>
+  <div id="objective"></div>
 
   <div id="touchUI">
     <div class="tstick" id="stickL"><div class="tknob" id="knobL"></div></div>
@@ -179,7 +190,7 @@
   <div class="screen" id="titleScreen">
     <div class="kicker">transmisión recuperada · sin origen</div>
     <h1><span class="fade-in">SIN SEÑALES</span></h1>
-    <div class="sub">No hay pistas.<br>No hay mapa. No hay objetivo.<br>Solo lugares que no deberían existir.<br><br>A veces, algo está de pie en el pasillo.<br>Y te está mirando.</div>
+    <div class="sub">No hay pistas.<br>No hay mapa. No hay objetivo.<br>Solo lugares que no deberían existir.<br><br>A veces, algo está de pie en el pasillo. Ahora también corre.<br>Busca la salida verde: baja un nivel, pero nunca sales.</div>
     <button class="enter" id="btnEnter">ENTRAR</button>
     <div class="keys">WASD · moverte &nbsp;—&nbsp; RATÓN · mirar &nbsp;—&nbsp; SHIFT · correr<br>auriculares recomendados</div>
     <div class="hint-audio">el sonido empieza al entrar</div>
