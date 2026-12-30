@@ -1800,9 +1800,22 @@ World.prototype.entityTry = function(px, pz, viewYaw){
 
   const fx = -Math.sin(viewYaw || 0), fz = -Math.cos(viewYaw || 0);
 
+  // en pasillos (backrooms): avanza mirando hasta la pared y aparece al fondo
+  let scanBest = null;
+  {
+    let clear = 0;
+    while(clear < 16 && this.canStand(px+fx*(clear+0.6), pz+fz*(clear+0.6))) clear += 0.6;
+    if(clear >= 5.5){
+      const dd = Math.min(clear-1.0, 14);
+      const tx = px+fx*dd, tz = pz+fz*dd;
+      const roomId = this.roomAt(tx, tz);
+      if(roomId && this.canStand(tx, tz)) scanBest = { x:tx, z:tz, dist:dd, room:roomId };
+    }
+  }
+
   // busca un punto enfrente, en línea recta, a 7–16 m, que sea "habitación"
-  let best = null;
-  for(const dist of [10, 13, 16, 19, 8, 22]){
+  let best = scanBest;
+  for(const dist of (best ? [] : [10, 13, 16, 19, 8, 22])){
     for(const off of [0, 0.8, -0.8, 1.6, -1.6]){
       const rightX = Math.cos(viewYaw || 0), rightZ = -Math.sin(viewYaw || 0);
       const tx = px + fx*dist + rightX*off;
